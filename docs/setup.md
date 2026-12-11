@@ -6,10 +6,14 @@ Use one Linux machine for everything, or put chat and inference near your GPU an
 
 Install Python 3.10 or later, Git, Docker Engine and its Compose plugin. Run the wizard as the ordinary account that will operate Quentin. That account needs access to a local, rootful Docker Engine with ordinary UID mapping. The worker launches disposable containers through this socket. Treat Docker access as administrator-level access. [Docker daemon access](https://docs.docker.com/engine/security/protect-access/)
 
-From the repository checkout, run:
+Download the source archive, the image archive for your CPU and `SHA256SUMS` from the same [Quentin release](https://github.com/j-nowicki/quentin/releases). From the folder containing the downloads:
 
 ```sh
-python3 setup.py --start
+sha256sum --check --ignore-missing SHA256SUMS
+tar -xzf quentin-source.tar.gz
+docker load -i quentin-images-linux-amd64.tar.gz  # use arm64 on 64-bit ARM
+cd quentin
+python3 setup.py --local-images --start
 ```
 
 Choose **all**. The wizard asks for these settings:
@@ -25,7 +29,7 @@ Choose a short runtime path on the Linux host's native filesystem. The wizard ch
 
 The wizard creates private runtime directories and a local, ignored `.env` with mode 0600. It records the operator's UID, primary GID and the socket's actual GID. It reuses existing library contents. Run `python3 setup.py` without `--start` to configure first, then run `python3 setup.py --start` when you want to launch. Rerunning the wizard preserves your existing configuration. To change it, edit the generated double-quoted values locally, keeping the file private. Within a value use `$$` for a literal dollar sign and `\\` for a literal backslash. [Compose environment-file syntax](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)
 
-A published release uses the GitHub owner inferred from the checkout's origin and a numeric image tag. To select a particular public package namespace or version, pass `--namespace GITHUB_OWNER --tag 0.1.0` on first configuration. Use the actual version published under that owner. For an unpublished checkout, follow the source build below. The wizard pulls the images needed for the selected role. In local-image mode it verifies them on that host. It then starts the matching Compose profiles.
+If you distribute the images through GHCR, omit `--local-images` and pass `--namespace GITHUB_OWNER --tag VERSION` on first configuration. The wizard pulls the images for the selected role. For a source checkout, follow the [build instructions](#build-from-source).
 
 ## Download routing
 
@@ -37,8 +41,8 @@ Each download shares the selected healthy gateway's network namespace and binds 
 
 ## Two machines
 
-1. On the media host, run `python3 setup.py --role worker --start`. Use the real library path on that machine. Note the resulting `SOCKET_DIR`; with defaults it is `~/.local/share/quentin/run` for the worker operator. Confirm that `submit.sock` exists there.
-2. On the chat host, run `python3 setup.py --role chat` and supply the model and messenger settings. Give both hosts the same ordered subtitle settings. Each machine has its own `.env`.
+1. Extract the source and load the matching image archive on each host. On the media host, run `python3 setup.py --role worker --local-images --start`. Use the real library path on that machine. Note the resulting `SOCKET_DIR`. With defaults it is `~/.local/share/quentin/run` for the worker operator. Confirm that `submit.sock` exists there.
+2. On the chat host, run `python3 setup.py --role chat --local-images` and supply the model and messenger settings. Give both hosts the same ordered subtitle settings. Each machine has its own `.env`.
 3. Connect the two Unix sockets using the restricted SSH key below. Start the chat profile with `python3 setup.py --start` after the relay is listening.
 
 Both hosts need OpenSSH and `socat` for this relay. Only the worker host needs an SSH server. The examples below assume the worker operator's Linux account is named `media`, its host is `media.example.net`, the runtime directory uses the default on each host, and `socat` is installed at `/usr/bin/socat`. Substitute your actual values.

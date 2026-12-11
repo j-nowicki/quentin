@@ -17,18 +17,21 @@ Queue a few films before dinner. Up to three can download at once, while one use
 
 ## Get started
 
-From the repository root on the intended host, run the setup wizard. It writes the installation's private settings and starts the services for the role you choose.
+Download the source and the Docker image archive for your Linux machine from [Quentin releases](https://github.com/j-nowicki/quentin/releases). Choose `amd64` for Intel or AMD and `arm64` for 64-bit ARM. In the directory containing both downloads, run:
 
 ```sh
-python3 setup.py --start
+tar -xzf quentin-source.tar.gz
+docker load -i quentin-images-linux-amd64.tar.gz  # use the arm64 archive on ARM
+cd quentin
+python3 setup.py --local-images --start
 ```
 
 For example, if Ollama runs on the Docker host and is reachable from its container network, enter `http://host.docker.internal:11434/v1` for the provider URL. Choose a tool-capable model already installed there. The model determines how it handles a request, so you can select the weights and behavior you prefer. [Ollama local API](https://docs.ollama.com/api/openai-compatibility) · [Ollama tool calling](https://docs.ollama.com/capabilities/tool-calling)
 
-For an unreleased checkout, build the local images first, or load a supplied image archive with `docker load -i ARCHIVE.tar.gz`. Then use the local tags.
+To build the images yourself from a Git checkout:
 
 ```sh
-sh scripts/build-images.sh      # skip after loading the image archive
+sh scripts/build-images.sh
 python3 setup.py --local-images --start
 ```
 
