@@ -4,6 +4,10 @@
 
 Queue a few films before dinner. Up to three can download at once, while one uses the encoder. Quentin sends a private update when the file reaches your library and tells you which requested subtitles made it. Connect Jellyfin's API to confirm that the movie actually appears in its index.
 
+![A Polish-language Slack conversation in which Quentin queues Fractured and reports on subtitles and two earlier requests.](docs/images/quentin-slack.png)
+
+*From Quentin's original Slack deployment. The reply shows the selected release, subtitle coverage and queue status.*
+
 ## What you need
 
 - A Linux machine with Docker Engine, Docker Compose and enough storage for the movies being processed. The model and chat service can run on a separate machine from the downloader and library.
