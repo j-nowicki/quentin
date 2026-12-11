@@ -1,0 +1,98 @@
+name: Build release images
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (for example 0.1.0)"
+        required: true
+        type: string
+      publish:
+        description: "Publish tested images to GHCR and matching media sources to a GitHub Release"
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ inputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate release version
+        run: '[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: sh scripts/build-images.sh
+      - run: |
+          python3 -B -m unittest discover -s tests -v
+          python3 -B protection_container/download/test_worker.py
+          python3 -B chat/test_gateway.py
+          docker run --rm --network none --read-only --cap-drop ALL --tmpfs /tmp:mode=1777 \
+            --mount "type=bind,src=$PWD/chat/test_gateway.py,dst=/opt/quentin/chat/test_gateway.py,readonly" \
+            --entrypoint /opt/quentin-chat-venv/bin/python quentin-chat:local /opt/quentin/chat/test_gateway.py
+          python3 -B tests/offline_worker_smoke.py --context default --scratch "$RUNNER_TEMP"
+      - name: Collect matching multimedia source packages
+        if: inputs.publish
+        run: scripts/media-sources.sh "$RUNNER_TEMP/quentin-media-sources-linux-$ARCH.tar.gz"
+      - uses: actions/upload-artifact@v4
+        if: inputs.publish
+        with:
+          name: sources-${{ matrix.arch }}
+          path: ${{ runner.temp }}/quentin-media-sources-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+      - name: Push architecture-specific images
+        if: inputs.publish
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for component in agent chat service download media; do
+            ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/quentin-$component:$VERSION-$ARCH"
+            docker tag "quentin-$component:local" "$ref"
+            docker push "$ref"
+          done
+  manifests:
+    needs: build
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sources-*
+          path: media-sources
+          merge-multiple: true
+      - name: Attach corresponding media sources
+        run: |
+          tag="v$VERSION"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            git fetch --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+            test "$(git rev-parse "$tag^{commit}")" = "$GITHUB_SHA"
+            gh release upload "$tag" media-sources/*.tar.gz --clobber
+          else
+            gh release create "$tag" media-sources/*.tar.gz --target "$GITHUB_SHA" --title "Quentin $VERSION" --notes "Tagged source and corresponding Debian multimedia source packages."
+          fi
+      - run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for component in agent chat service download media; do
+            ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/quentin-$component:$VERSION"
+            docker buildx imagetools create -t "$ref" "$ref-amd64" "$ref-arm64"
+          done

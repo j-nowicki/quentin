@@ -1,0 +1,14 @@
+**
+!agent/
+!agent/*.py
+!protection_container/
+!protection_container/*.py
+!skills/
+!skills/jellyfin-movie/
+!skills/jellyfin-movie/*.md
+!skills/jellyfin-movie/references/
+!skills/jellyfin-movie/references/*.md
+!chat/
+!chat/*.py
+!chat/requirements.txt
+!LICENSE

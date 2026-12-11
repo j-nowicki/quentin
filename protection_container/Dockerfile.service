@@ -1,0 +1,10 @@
+FROM docker:29-cli AS cli
+FROM python:3.11-slim-bookworm
+COPY --from=cli /usr/local/bin/docker /usr/local/bin/docker
+WORKDIR /opt/quentin
+COPY protection_container/*.py ./protection_container/
+COPY agent/reader.py ./agent/
+COPY LICENSE .
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+USER 65532:65532
+ENTRYPOINT ["python", "-m"]

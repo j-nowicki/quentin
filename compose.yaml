@@ -1,0 +1,70 @@
+name: quentin
+services:
+  broker:
+    profiles: [worker]
+    image: ${SERVICE_IMAGE:-quentin-service:local}
+    user: "${RUN_UID:-1000}:${RUN_GID:-1000}"
+    command: [protection_container.broker, --socket, /run/quentin/submit.sock]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      QUENTIN_STATE: ${QUENTIN_STATE:-/var/lib/quentin/state}
+      MOVIE_LIBRARY: ${MOVIE_LIBRARY:-/srv/movies}
+      JELLYFIN_URL: ${JELLYFIN_URL:-}
+      JELLYFIN_API_KEY: ${JELLYFIN_API_KEY:-}
+      JELLYFIN_LIBRARY_PATH: ${JELLYFIN_LIBRARY_PATH:-}
+    volumes:
+      - "${QUENTIN_STATE:-/var/lib/quentin/state}:${QUENTIN_STATE:-/var/lib/quentin/state}"
+      - "${MOVIE_LIBRARY:-/srv/movies}:${MOVIE_LIBRARY:-/srv/movies}:ro"
+      - "${SOCKET_DIR:-./run}:/run/quentin"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+  worker:
+    profiles: [worker]
+    image: ${SERVICE_IMAGE:-quentin-service:local}
+    user: "${RUN_UID:-1000}:${RUN_GID:-1000}"
+    group_add: ["${DOCKER_GID:-0}"]
+    command: [protection_container.worker]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      QUENTIN_STATE: ${QUENTIN_STATE:-/var/lib/quentin/state}
+      MOVIE_LIBRARY: ${MOVIE_LIBRARY:-/srv/movies}
+      SUBTITLE_LANGUAGES: ${SUBTITLE_LANGUAGES:-en}
+      DOWNLOAD_NETWORK: ${DOWNLOAD_NETWORK:-}
+      DOWNLOAD_VPN_CONTAINER: ${DOWNLOAD_VPN_CONTAINER:-}
+      DOWNLOAD_VPN_INTERFACE: ${DOWNLOAD_VPN_INTERFACE:-tun0}
+      DOWNLOAD_IMAGE: ${DOWNLOAD_IMAGE:-quentin-download:local}
+      MEDIA_IMAGE: ${MEDIA_IMAGE:-quentin-media:local}
+    volumes:
+      - "${QUENTIN_STATE:-/var/lib/quentin/state}:${QUENTIN_STATE:-/var/lib/quentin/state}"
+      - "${MOVIE_LIBRARY:-/srv/movies}:${MOVIE_LIBRARY:-/srv/movies}"
+      - "${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock"
+  chat:
+    profiles: [chat]
+    image: ${CHAT_IMAGE:-quentin-chat:local}
+    user: "${RUN_UID:-1000}:${RUN_GID:-1000}"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 192
+    mem_limit: 2g
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777"]
+    volumes:
+      - "${SOCKET_DIR:-./run}:/run/quentin:ro"
+      - "${CHAT_STATE:-./state/chat}:/var/lib/quentin-chat"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      QUENTIN_MODEL_BASE_URL: ${QUENTIN_MODEL_BASE_URL:-}
+      QUENTIN_MODEL: ${QUENTIN_MODEL:-}
+      QUENTIN_MODEL_API_KEY: ${QUENTIN_MODEL_API_KEY:-}
+      QUENTIN_SUBTITLE_LANGUAGES: ${SUBTITLE_LANGUAGES:-en}
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_APP_TOKEN: ${SLACK_APP_TOKEN:-}
+      SLACK_ALLOWED_USERS: ${SLACK_ALLOWED_USERS:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_ALLOWED_USERS: ${TELEGRAM_ALLOWED_USERS:-}
